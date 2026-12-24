@@ -1,0 +1,51 @@
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: #f1f4fb;
+  color: #162349;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+main {
+  width: min(100%, 460px);
+  margin: auto;
+  padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  min-height: 100svh;
+  display: grid;
+  align-items: center;
+  grid-template-rows: auto 1fr auto;
+  gap: 30px;
+}
+header, button, span { display: flex; align-items: center; gap: 10px; justify-content: center }
+header { font-weight: 750; font-size: 19px }
+header svg { color: #4355da }
+section {
+  text-align: center;
+  padding: 38px clamp(18px, 6vw, 36px) 28px;
+  background: white;
+  border-radius: 28px;
+  box-shadow: 0 12px 42px #23396c0d;
+}
+span { width: 72px; height: 72px; margin: auto; border-radius: 50% }
+.ok { background: #dcf8ef; color: #087354 }
+.error { background: #ffebe6; color: #b13721 }
+.busy { background: #edf0ff; color: #4355da }
+@media (prefers-reduced-motion: no-preference) {
+  .busy svg { animation: spin 1s linear infinite }
+}
+@keyframes spin { to { transform: rotate(360deg) } }
+h1 { margin: 24px 0 10px; font-size: clamp(22px, 6vw, 28px); line-height: 1.2; letter-spacing: -.03em }
+p { color: #526183; margin: 0 auto 28px; max-width: 29ch }
+button {
+  background: #394bd1;
+  color: white;
+  border: none;
+  border-radius: 15px;
+  width: 100%;
+  min-height: 52px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled { background: #526183; cursor: wait }
+button:focus-visible { outline: 3px solid #142251; outline-offset: 4px }
+footer { text-align: center; font-size: 13px; color: #526183 }
