@@ -1,0 +1,10 @@
+*
+!requirements*.txt
+!app/
+!tests/
+!migrations/
+!alembic.ini
+!pyproject.toml
+**/__pycache__
+**/*.pyc
+**/.env*

@@ -1,0 +1,22 @@
+# Runtime lock, CPython 3.13, Linux
+alembic==1.17.2
+annotated-types==0.7.0
+anyio==4.10.0
+click==8.3.1
+fastapi==0.116.1
+greenlet==3.2.4
+h11==0.16.0
+idna==3.10
+Mako==1.3.10
+MarkupSafe==3.0.3
+psycopg[binary]==3.2.13
+psycopg-binary==3.2.13
+pydantic==2.11.7
+pydantic-core==2.33.2
+redis==7.1.0
+sniffio==1.3.1
+SQLAlchemy[asyncio]==2.0.45
+starlette==0.47.3
+typing-extensions==4.15.0
+typing-inspection==0.4.1
+uvicorn==0.34.2
