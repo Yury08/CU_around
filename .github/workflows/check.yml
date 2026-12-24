@@ -5,6 +5,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
@@ -12,4 +13,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: make check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: make test
+      - name: Check Chromium layouts and retry
+        run: |
+          python -m pip install -r tests/browser-requirements.txt
+          python -m playwright install --with-deps chromium
+          python tests/browser.py
+      - name: Check idempotent migrations and dependency failures
+        run: |
+          make migrate
+          make smoke
+          for service in redis postgres; do
+            docker compose stop "$service"
+            python3 scripts/smoke.py --unavailable
+            docker compose start "$service"
+            make smoke
+          done
+      - if: always()
+        run: docker compose down --volumes --remove-orphans
