@@ -3,10 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.16.0" },
+  "engines": {
+    "node": ">=22.16.0"
+  },
   "scripts": {
-    "dev": "npm exec --yes --package=vite@8.4.6 -- vite",
-    "build": "npm exec --yes --package=vite@8.4.6 -- vite build",
+    "dev": "vite",
+    "build": "vite build",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test src/*.test.ts"
@@ -24,6 +26,7 @@
     "@types/react-dom": "19.2.2",
     "eslint": "9.39.5",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.71.1"
+    "typescript-eslint": "8.71.1",
+    "vite": "8.4.6"
   }
 }
