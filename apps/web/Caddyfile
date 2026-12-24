@@ -9,7 +9,8 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 	}
-	handle /health {
+	@backend path /health /api/*
+	handle @backend {
 		reverse_proxy api:8000
 	}
 	handle {

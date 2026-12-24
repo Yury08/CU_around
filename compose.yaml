@@ -4,6 +4,11 @@ x-api: &api
     APP_ENV: ${APP_ENV-local}
     DEMO_MODE: ${DEMO_MODE-true}
     TEST_AUTH: ${TEST_AUTH-false}
+    EMAIL_DOMAIN: ${EMAIL_DOMAIN:-edu.centraluniversity.ru}
+    CODE_TTL: ${CODE_TTL:-600}
+    CODE_ATTEMPTS: ${CODE_ATTEMPTS:-5}
+    CODE_COOLDOWN: ${CODE_COOLDOWN:-60}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
     DATABASE_URL: postgresql+psycopg://cu@postgres:5432/cu
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run make init first}
     REDIS_URL: redis://redis:6379/0

@@ -12,6 +12,12 @@ from sqlalchemy.exc import ArgumentError
 class Settings:
     database_url: URL = field(repr=False)
     redis_url: str = field(repr=False)
+    demo: bool
+    domain: str
+    ttl: int
+    attempts: int
+    cooldown: int
+    token: str = field(repr=False)
 
 
 def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
@@ -30,7 +36,7 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
     if mode != "local":
         raise ValueError("Поддерживается только APP_ENV=local.")
     if test_auth:
-        raise ValueError("TEST_AUTH недоступен на этапе P1.")
+        raise ValueError("Используйте DEMO_MODE вместо TEST_AUTH.")
 
     try:
         url = make_url(env.get("DATABASE_URL", ""))
@@ -63,4 +69,31 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
             raise ValueError
     except ValueError:
         raise ValueError("Проверьте REDIS_URL.") from None
-    return Settings(url.set(password=password), redis_url)
+    token = env.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if demo == bool(token):
+        raise ValueError(
+            "TELEGRAM_BOT_TOKEN обязателен только вне demo и запрещён в demo."
+        )
+    domain = env.get("EMAIL_DOMAIN", "edu.centraluniversity.ru").strip().lower()
+    if not domain or not domain.isascii() or "." not in domain:
+        raise ValueError("Проверьте EMAIL_DOMAIN.")
+
+    def limit(name: str, default: int, maximum: int) -> int:
+        try:
+            value = int(env.get(name, str(default)))
+            if 1 <= value <= maximum:
+                return value
+        except ValueError:
+            pass
+        raise ValueError(f"Проверьте {name}.")
+
+    return Settings(
+        url.set(password=password),
+        redis_url,
+        demo,
+        domain,
+        limit("CODE_TTL", 600, 1800),
+        limit("CODE_ATTEMPTS", 5, 10),
+        limit("CODE_COOLDOWN", 60, 600),
+        token,
+    )

@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.config import load_settings
+from app.identity import router
 
 HEALTH_TIMEOUT_SECONDS = 3
 
@@ -38,6 +39,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     try:
         app.state.db = db
+        app.state.settings = settings
         app.state.cache = cache
         yield
     finally:
@@ -46,6 +48,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="CU-Around", version="0.1.0", lifespan=lifespan)
+app.include_router(router)
 
 
 async def ready(db: AsyncEngine, cache: Redis) -> bool:
