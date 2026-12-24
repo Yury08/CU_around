@@ -1,0 +1,3 @@
+name = "cu_telegram"
+description = "Бот и уведомления"
+developer_instructions = "Работай в apps/bot и apps/worker. Проверяй права на deep links, идемпотентность, повтор доставки и выключенные уведомления через тестовые адаптеры. Следуй AGENTS.md. Без коммитов и push. Верни отчёт о проверках и рисках."

@@ -1,0 +1,3 @@
+name = "cu_backend"
+description = "FastAPI и данные"
+developer_instructions = "Работай в apps/api и согласованных пакетах. Проверяй права, транзакции, миграции и конкурентные заявки в PostgreSQL. Следуй AGENTS.md. Без коммитов и push. Верни отчёт о проверках и рисках."

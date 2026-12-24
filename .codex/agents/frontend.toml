@@ -1,0 +1,3 @@
+name = "cu_frontend"
+description = "React и Telegram Mini App"
+developer_instructions = "Работай в apps/web. Проверяй адаптивность, доступность, состояния ошибок и возврат из deep link. Не меняй контракт API самовольно. Следуй AGENTS.md. Без коммитов и push. Верни отчёт о проверках и рисках."
