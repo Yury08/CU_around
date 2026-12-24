@@ -109,3 +109,30 @@ class CodeTests(unittest.TestCase):
             self.assertFalse(accepted)
         self.assertIsNone(current)
         self.assertFalse(redeem(current, KEY, "a", EMAIL, code, now=NOW)[1])
+
+
+def test_replacement_and_configurable_limits() -> None:
+    from unittest.mock import patch
+
+    with patch("app.p2_core.secrets.randbelow", side_effect=[1, 2]):
+        _, old = issue(KEY, "a", EMAIL, now=NOW)
+        new, fresh = issue(KEY, "a", EMAIL, now=NOW + 60, ttl=90, attempts=2)
+    assert new.expires == NOW + 150
+    remaining, accepted = redeem(new, KEY, "a", EMAIL, old, now=NOW + 61)
+    assert not accepted and remaining is not None and remaining.attempts == 1
+    assert redeem(remaining, KEY, "a", EMAIL, fresh, now=NOW + 62) == (None, True)
+
+
+def test_modes_do_not_mix() -> None:
+    import pytest
+
+    from app.config import load_settings
+
+    env = {
+        "DATABASE_URL": "postgresql+psycopg://cu@postgres/cu",
+        "POSTGRES_PASSWORD": "test",
+        "REDIS_URL": "redis://redis/0",
+    }
+    for mode, token in (("true", TOKEN), ("false", "")):
+        with pytest.raises(ValueError, match="TELEGRAM_BOT_TOKEN"):
+            load_settings({**env, "DEMO_MODE": mode, "TELEGRAM_BOT_TOKEN": token})

@@ -99,3 +99,33 @@ def test_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
         assert client.delete(me, headers=second).status_code == 204
         assert client.get(me, headers=second).status_code == 401
         assert client.delete(me, headers=b).status_code == 204
+
+
+@pytest.mark.skipif(
+    os.getenv("RUN_INTEGRATION") != "1", reason="requires PostgreSQL and Redis"
+)
+def test_telegram_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    import hmac
+    import time
+    from urllib.parse import urlencode
+
+    token = uuid4().hex
+    monkeypatch.setenv("DEMO_MODE", "false")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", token)
+    uid = uuid4().int % (2**51) + 1
+    data = {"user": '{"id":' + str(uid) + "}", "auth_date": str(int(time.time()))}
+    signed = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
+    key = hmac.digest(b"WebAppData", token.encode(), "sha256")
+    data["hash"] = hmac.digest(key, signed.encode(), "sha256").hex()
+    payload = {"init_data": urlencode(data)}
+    with TestClient(main.app) as client:
+        assert (
+            client.post(API + "/auth/demo", json={"alias": "admin"}).status_code == 404
+        )
+        path = API + "/auth/telegram"
+        assert client.post(path, json={"init_data": "bad"}).status_code == 401
+        result = client.post(path, json=payload)
+        assert result.status_code == 200
+        assert client.post(path, json=payload).status_code == 401
+        headers = {"Authorization": "Bearer " + result.json()["token"]}
+        assert client.delete(API + "/me", headers=headers).status_code == 204
