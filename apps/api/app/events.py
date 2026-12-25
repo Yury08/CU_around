@@ -105,7 +105,8 @@ _projection = (
     + """, e.id,e.published_at,e.recruitment_open,
     (SELECT count(*) FROM visible_teams WHERE event_id=e.id) AS team_count,
     (SELECT count(*) FROM visible_participants WHERE event_id=e.id) AS participant_count,
-    (SELECT status FROM event_search_profiles WHERE event_id=e.id AND account_id=:viewer) AS my_status"""
+    (SELECT CASE WHEN e.recruitment_open THEN status ELSE 'closed' END
+        FROM event_search_profiles WHERE event_id=e.id AND account_id=:viewer) AS my_status"""
 )
 
 
@@ -232,6 +233,12 @@ async def edit(req: Request, me: Admin, event_id: UUID, body: EventInput) -> Eve
         old = await lock_event(conn, event_id, demo)
         if old == "cancelled" or (old == "published" and body.status == "draft"):
             fail(409, "status", "Статус события изменился.")
+        # Expired profiles must not become public again when the deadline moves.
+        if not await conn.scalar(
+            text("SELECT recruitment_open FROM listed_events WHERE id=:id"),
+            {"id": event_id},
+        ):
+            await close_search(conn, event_id)
         changes = ", ".join(k + "=:" + k for k in _columns)
         await conn.execute(
             text(f"""UPDATE events SET {changes},

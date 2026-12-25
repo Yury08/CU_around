@@ -93,7 +93,7 @@ _profile_columns = tuple(SearchProfile.model_fields)
 @router.get("/me")
 async def mine(req: Request, me: Student, event_id: UUID) -> SearchProfile | None:
     async with req.app.state.db.connect() as conn:
-        await accessible(conn, event_id, settings(req).demo)
+        opened = await accessible(conn, event_id, settings(req).demo)
         row = (
             (
                 await conn.execute(
@@ -109,7 +109,12 @@ async def mine(req: Request, me: Student, event_id: UUID) -> SearchProfile | Non
             .mappings()
             .first()
         )
-        return SearchProfile(**row) if row else None
+        if not row:
+            return None
+        profile = SearchProfile(**row)
+        if not opened:
+            profile.status = "closed"
+        return profile
 
 
 # Same-status replacements are idempotent. A closed search can be started afresh.
@@ -134,7 +139,7 @@ async def save(
             (
                 await conn.execute(
                     text("""SELECT name,visibility FROM accounts
-            WHERE id=:uid AND demo=:demo AND email IS NOT NULL FOR UPDATE"""),
+            WHERE id=:uid AND demo=:demo AND email IS NOT NULL FOR NO KEY UPDATE"""),
                     params,
                 )
             )
@@ -203,7 +208,7 @@ _TEAMS = """SELECT * FROM visible_teams WHERE event_id=:event AND demo=:demo
         AND (:course=0 OR split_part(c,':',2)=CAST(:course AS text)))"""
 
 
-async def find[T: Participant | Team](
+async def find[T: BaseModel](
     req: Request,
     me: Student,
     event_id: UUID,

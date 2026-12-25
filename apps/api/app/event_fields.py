@@ -21,14 +21,15 @@ def public_text(value: str) -> str:
 
 def https(value: str) -> str:
     url = _http.validate_python(value)
+    host = (url.host or "").rstrip(".")
+    blocked = ("t.me", "telegram.me", "telegram.dog", "wa.me", "whatsapp.com")
     if (
         not value.lower().startswith("https://")
         or url.scheme != "https"
         or url.username
         or url.password
         or "@" in unquote(value)
-        or (url.host or "").rstrip(".")
-        in {"t.me", "telegram.me", "www.t.me", "www.telegram.me"}
+        or any(host == d or host.endswith("." + d) for d in blocked)
         or "\\" in value
     ):
         raise ValueError("Нужна ссылка HTTPS без контактных данных.")

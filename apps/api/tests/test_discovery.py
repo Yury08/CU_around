@@ -319,3 +319,69 @@ def test_individual_event_has_no_recruitment(users: Users, event: str) -> None:
     assert not card["recruitment_open"]
     assert card["team_count"] == card["participant_count"] == 0
     owner.put(event + "/me", FORM, 409)
+
+
+def test_demo_filters_and_matching(users: Users) -> None:
+    from uuid import uuid5
+
+    from app.seed import seed
+
+    admin, student, _ = users
+    namespace = uuid4()
+
+    async def examples() -> str:
+        async with main.app.state.db.begin() as conn:
+            uid = await seed(conn, namespace)
+            assert await seed(conn, namespace) == uid
+        return "/events/" + str(uid)
+
+    assert student.client.portal
+    path = student.client.portal.call(examples)
+    try:
+        student.get("/events/" + str(uuid5(namespace, "archive")), 404)
+        card = student.get(path)
+        assert card["team_count"] == 1 and card["participant_count"] == 3
+        teams = path + "/teams"
+        result = student.get(teams + "?role=backend&skill=SQL&degree=master&course=1")
+        assert result["total"] == 1
+        team = result["items"][0]
+        assert (team["filled"], team["capacity"]) == (3, 5)
+        assert len(team["roles"]) == 2 and len(team["reasons"]) == 2
+        assert not ({"cohorts", "chat", "email", "demo"} & team.keys())
+        for wrong in ("role=QA", "skill=Rust", "hours=11", "degree=master&course=3"):
+            assert student.get(teams + "?" + wrong) == EMPTY
+        student.put("/me", PROFILE, 204)
+        student.put(path + "/me", FORM)
+        assert len(student.get(teams)["items"][0]["reasons"]) == 3
+        assert student.get(path + "/participants?skill=Figma")["total"] == 1
+    finally:
+        for key in ("bootcamp", "case"):
+            admin.request(
+                "POST",
+                "/events/" + str(uuid5(namespace, key)) + "/archive",
+                expected=204,
+            )
+
+
+def test_expired_search_stays_private_after_extension(users: Users, event: str) -> None:
+    from sqlalchemy import text
+
+    admin, owner, viewer = users
+    owner.put("/me", PROFILE, 204)
+    owner.put(event + "/me", FORM)
+
+    async def expire() -> None:
+        async with main.app.state.db.begin() as conn:
+            await conn.execute(
+                text("""UPDATE events SET recruitment_deadline=now()-interval '1 second'
+                WHERE id=CAST(:id AS uuid)"""),
+                {"id": event.rsplit("/", 1)[1]},
+            )
+
+    assert owner.client.portal
+    owner.client.portal.call(expire)
+    assert viewer.get(event + "/participants") == EMPTY
+    assert owner.get(event + "/me")["status"] == "closed"
+    admin.put(event, EVENT)
+    assert viewer.get(event + "/participants") == EMPTY
+    assert owner.get(event)["my_status"] == "closed"

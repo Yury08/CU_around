@@ -34,3 +34,7 @@ test: check up
 	$(MAKE) contract
 	docker compose run --build --rm --no-deps api-test
 	cd apps/web && npm ci && npm run lint && npm run typecheck && npm test && npm run build
+
+.PHONY: seed
+seed:
+	docker compose exec -T api python -m app.seed
