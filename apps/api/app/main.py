@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.config import load_settings
+from app.events import router as events_router
 from app.identity import router
 
 HEALTH_TIMEOUT_SECONDS = 3
@@ -49,6 +50,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="CU-Around", version="0.1.0", lifespan=lifespan)
 app.include_router(router)
+app.include_router(events_router)
 
 
 async def ready(db: AsyncEngine, cache: Redis) -> bool:

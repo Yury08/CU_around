@@ -1,3 +1,5 @@
+import { Events } from './Events'
+import { api } from './api'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Orbit, ShieldCheck, LogOut } from 'lucide-react'
@@ -11,7 +13,12 @@ type Profile = {
   bio: string
   visibility: 'event' | 'students' | 'hidden'
 }
-type Me = { id: string; email: string | null; profile: Profile | null }
+type Me = {
+  can_publish_events: boolean
+  id: string
+  email: string | null
+  profile: Profile | null
+}
 type Card = Pick<Profile, 'name' | 'degree' | 'course' | 'bio'>
 const degrees = { bachelor: 'Бакалавриат', master: 'Магистратура' }
 const modes = {
@@ -32,31 +39,6 @@ const empty: Profile = {
   bio: '',
 }
 const target = location.pathname.match(/^\/profiles\/([0-9a-f-]{36})$/i)?.[1]
-
-async function api<T>(
-  path: string,
-  token = '',
-  body?: unknown,
-  method = body ? 'POST' : 'GET',
-): Promise<T> {
-  const res = await fetch('/api/v1' + path, {
-    method,
-    cache: 'no-store',
-    signal: AbortSignal.timeout(10000),
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: 'Bearer ' + token } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  if (!res.ok) {
-    const data = await res.json().catch(() => null)
-    throw new Error(
-      data?.detail?.message ?? 'Сервер недоступен. Повторите попытку.',
-    )
-  }
-  return res.status === 204 ? (undefined as T) : res.json()
-}
 
 function Summary({ card }: { card: Card }) {
   return (
@@ -80,6 +62,16 @@ export function Account() {
     queryFn: () => api<Config>('/auth/config'),
     retry: false,
   })
+  const [eventId, setEventId] = useState<string | null>(
+    () => location.pathname.match(/^\/events\/([0-9a-f-]{36})$/i)?.[1] ?? null,
+  )
+  const [creating, setCreating] = useState(false)
+  function navigateEvent(id: string | null) {
+    history.replaceState(null, '', id ? '/events/' + id : '/')
+    setEventId(id)
+    setCreating(false)
+    setError('')
+  }
   const [token, setToken] = useState('')
   const [me, setMe] = useState<Me | null>(null)
   const [profile, setProfile] = useState<Profile>(empty)
@@ -279,6 +271,14 @@ export function Account() {
               )}
             </form>
           </>
+        ) : eventId || creating ? (
+          <Events
+            key={eventId ?? 'new'}
+            id={eventId}
+            token={token}
+            admin={me.can_publish_events}
+            navigate={navigateEvent}
+          />
         ) : viewing ? (
           <>
             <h1>Профиль студента</h1>
@@ -301,6 +301,9 @@ export function Account() {
         ) : (
           <>
             <h1>Мой профиль</h1>
+            {me.can_publish_events && (
+              <button onClick={() => setCreating(true)}>Создать событие</button>
+            )}
             <small>
               <ShieldCheck size={16} /> {me.email}
             </small>

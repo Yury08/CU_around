@@ -47,6 +47,7 @@ class PrivateRoute(APIRoute):
 
 
 router = APIRouter(prefix="/api/v1", route_class=PrivateRoute)
+DEMO_ADMIN_SUBJECT = "demo:admin"
 # A process restart invalidates pending codes. P2 runs one API worker.
 CODE_KEY = secrets.token_bytes(32)
 
@@ -80,6 +81,7 @@ class Profile(Input):
 
 
 class Owner(BaseModel):
+    can_publish_events: bool
     id: UUID
     email: str | None
     profile: Profile | None
@@ -173,7 +175,14 @@ async def owner(req: Request) -> Owner:
     profile = (
         Profile(**{k: row[k] for k in Profile.model_fields}) if row["name"] else None
     )
-    return Owner(id=row["id"], email=row["email"], profile=profile)
+    return Owner(
+        id=row["id"],
+        email=row["email"],
+        profile=profile,
+        can_publish_events=bool(
+            row["email"] and row["demo"] and row["subject"] == DEMO_ADMIN_SUBJECT
+        ),
+    )
 
 
 Me = Annotated[Owner, Depends(owner)]
