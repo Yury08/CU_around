@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.config import Settings
+from app.event_fields import public_text
 from app.p2_core import InvalidLaunch, normalize_email, verify_launch
 from app.p2_store import begin, claim_launch, consume
 
@@ -287,6 +288,11 @@ async def verify(req: Request, me: Me, body: Verification) -> None:
 
 @router.put("/me", status_code=204)
 async def edit(req: Request, me: Student, body: Profile) -> None:
+    try:
+        public_text(body.name)
+        public_text(body.bio)
+    except ValueError:
+        fail(422, "contact", "Уберите контакты и ссылки из публичного профиля.")
     if body.degree == "master" and body.course > 2:
         fail(422, "course", "Выберите первый или второй курс магистратуры.")
     async with req.app.state.db.begin() as conn:
@@ -295,6 +301,12 @@ async def edit(req: Request, me: Student, body: Profile) -> None:
             visibility=:visibility, bio=:bio WHERE id=:id"""),
             {**body.model_dump(), "id": me.id},
         )
+        if body.visibility == "hidden":
+            await conn.execute(
+                text("""UPDATE event_search_profiles SET status='paused',updated_at=now()
+                    WHERE account_id=:id AND status='active'"""),
+                {"id": me.id},
+            )
 
 
 @router.get("/profiles/{uid}")
