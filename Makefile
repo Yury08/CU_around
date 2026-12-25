@@ -24,7 +24,7 @@ migrate: init
 
 smoke:
 	python3 scripts/smoke.py
-	docker compose exec -T postgres psql -U cu -d cu -Atc 'SELECT version_num FROM alembic_version' | grep -Fx 0002_identity
+	docker compose exec -T postgres psql -U cu -d cu -Atc 'SELECT version_num FROM alembic_version' | grep -Fx 0004_discovery
 
 types: TYPE_ARGS=--write
 contract types:
@@ -34,3 +34,7 @@ test: check up
 	$(MAKE) contract
 	docker compose run --build --rm --no-deps api-test
 	cd apps/web && npm ci && npm run lint && npm run typecheck && npm test && npm run build
+
+.PHONY: seed
+seed:
+	docker compose exec -T api python -m app.seed
