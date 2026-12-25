@@ -1,204 +1,382 @@
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ChevronRight,
+  CalendarDays,
+  Plus,
+  Users,
+} from 'lucide-react'
 import { api } from './api'
-
-type EventCard = {
-  id: string
-  title: string
-  theme: string
-  description: string
-  min_size: number
-  max_size: number
-  recruitment_deadline: string | null
-}
+import { moscow, statusLabel, type EventCard, type Page } from './eventData'
+import { EventEditor } from './EventEditor'
+import {
+  Link,
+  Pager,
+  Retry,
+  Search,
+  Sheet,
+  pageSize,
+  useAction,
+  useListState,
+  usePrivate,
+} from './EventUI'
+import { Discovery } from './Discovery'
+import type { Profile } from './Account'
 
 type Props = {
   token: string
   admin: boolean
+  profile: Profile | null
   id: string | null
-  navigate: (id: string | null) => void
+  navigate: (path: string, replace?: boolean) => void
 }
-
-export function Events({ token, admin, id, navigate }: Props) {
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState(false)
-  const { data, isError } = useQuery({
-    queryKey: ['event', id],
-    enabled: !!id,
-    queryFn: () => api<EventCard>('/events/' + id, token),
-    retry: false,
-    gcTime: 0,
-    refetchOnWindowFocus: 'always',
-  })
-  async function run(action: () => Promise<void>) {
-    setBusy(true)
-    setError('')
-    try {
-      await action()
-    } catch (e) {
-      setError(
-        e instanceof Error && e.name === 'Error'
-          ? e.message
-          : 'Проверьте соединение и повторите попытку.',
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-  async function publish(form: FormData) {
-    const deadline = form.get('deadline')
-    const result = await api<EventCard>('/events', token, {
-      title: form.get('title'),
-      theme: form.get('theme'),
-      description: form.get('description'),
-      min_size: Number(form.get('min')),
-      max_size: Number(form.get('max')),
-      recruitment_deadline: deadline ? deadline + ':00+03:00' : null,
-    })
-    navigate(result.id)
-  }
-  const deadline = data?.recruitment_deadline
+function Summary({ card }: { card: EventCard }) {
+  const { min_size: min, max_size: max } = card
   return (
     <>
-      {id ? (
-        isError ? (
-          <h1>Событие недоступно</h1>
-        ) : !data ? (
-          <p>Загружаем событие…</p>
-        ) : (
+      <p className="theme">{card.theme}</p>
+      {card.status === 'draft' ? (
+        <b>Черновик</b>
+      ) : card.status === 'cancelled' ? (
+        <b className="danger">Мероприятие отменено</b>
+      ) : (
+        card.participation === 'team' &&
+        !card.recruitment_open && <b>Набор завершён</b>
+      )}
+      {card.participation === 'team' ? (
+        <p>
+          <Users size={16} /> В команде · {min === max ? min : min + '–' + max}{' '}
+          чел.
+        </p>
+      ) : (
+        <p>Индивидуальное участие</p>
+      )}
+      {card.recruitment_deadline && (
+        <p>
+          <CalendarDays size={16} /> Набор до{' '}
+          {moscow(card.recruitment_deadline)}
+        </p>
+      )}
+      {card.registration_deadline && (
+        <p>Регистрация до {moscow(card.registration_deadline)}</p>
+      )}
+      {card.starts_at && <p>Начало · {moscow(card.starts_at)}</p>}
+    </>
+  )
+}
+function CardDetails({ card }: { card: EventCard }) {
+  return (
+    <>
+      <h1>{card.title}</h1>
+      <Summary card={card} />
+      {card.ends_at && <p>Окончание · {moscow(card.ends_at)}</p>}
+      {card.restrictions && <p>Условия · {card.restrictions}</p>}
+      {card.participation === 'team' && (
+        <>
+          <small>
+            {card.mixed_courses ? 'Можно с разных курсов' : 'Только один курс'}{' '}
+            ·{' '}
+            {card.single_team
+              ? 'Одна команда на студента'
+              : 'Можно в нескольких командах'}
+          </small>
+          {!!card.required_roles.length && (
+            <p>Обязательные роли · {card.required_roles.join(', ')}</p>
+          )}
+          {!!card.recommended_roles.length && (
+            <p>Рекомендуемые роли · {card.recommended_roles.join(', ')}</p>
+          )}
+        </>
+      )}
+      <details>
+        <summary>О мероприятии</summary>
+        <strong>
+          {[card.category, card.format, card.organizer]
+            .filter(Boolean)
+            .join(' · ')}
+        </strong>
+        <p className="multiline">{card.description}</p>
+        {card.checked_at && (
+          <small>Проверено · {moscow(card.checked_at)}</small>
+        )}
+        <Link url={card.source_url}>Первоисточник</Link>
+        {card.status === 'published' && card.registration_url && (
           <>
-            <h1>{data.title}</h1>
-            <div className="summary">
-              <strong>{data.theme}</strong>
-              <p>
-                Участников в команде ·{' '}
-                {data.min_size === data.max_size
-                  ? data.min_size
-                  : data.min_size + '–' + data.max_size}
-              </p>
-              {deadline && (
-                <p>
-                  Набор до{' '}
-                  {new Date(deadline).toLocaleString('ru-RU', {
-                    timeZone: 'Europe/Moscow',
-                    dateStyle: 'long',
-                    timeStyle: 'short',
-                  })}{' '}
-                  МСК
-                </p>
-              )}
-            </div>
-            <p style={{ whiteSpace: 'pre-wrap' }}>{data.description}</p>
-            <label>
-              Ссылка на событие
-              <input
-                readOnly
-                onFocus={(e) => e.target.select()}
-                value={location.origin + '/events/' + data.id}
-              />
-            </label>
-            {admin && (
-              <>
-                <button
-                  className="quiet danger"
-                  disabled={busy}
-                  onClick={() => setConfirm(!confirm)}
-                >
-                  {confirm ? 'Отмена' : 'В архив'}
-                </button>
-                {confirm && (
-                  <>
-                    <p>
-                      После архивации ссылка перестанет открываться у студентов.
-                    </p>
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          await api(
-                            '/events/' + id + '/archive',
-                            token,
-                            undefined,
-                            'POST',
-                          )
-                          navigate(null)
-                        })
-                      }
-                    >
-                      Подтвердить архивацию
-                    </button>
-                  </>
-                )}
-              </>
+            <Link url={card.registration_url}>Регистрация у организатора</Link>
+            {card.participation === 'team' && (
+              <small>Команду регистрирует капитан.</small>
             )}
           </>
-        )
-      ) : (
-        admin && (
-          <>
-            <h1>Новое событие</h1>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                const form = new FormData(e.currentTarget)
-                void run(() => publish(form))
-              }}
-            >
-              <label>
-                Название
-                <input name="title" required maxLength={120} />
-              </label>
-              <label>
-                Тема
-                <input name="theme" required maxLength={160} />
-              </label>
-              <label>
-                Описание
-                <textarea
-                  name="description"
-                  rows={4}
-                  required
-                  maxLength={2000}
-                />
-              </label>
-              <label>
-                Минимум участников
-                <input
-                  name="min"
-                  type="number"
-                  defaultValue="4"
-                  min="1"
-                  required
-                />
-              </label>
-              <label>
-                Максимум участников
-                <input
-                  name="max"
-                  type="number"
-                  defaultValue="5"
-                  min="1"
-                  required
-                />
-              </label>
-              <label>
-                Окончание набора (МСК)
-                <input type="datetime-local" name="deadline" />
-              </label>
-              <small>
-                После публикации событие доступно по ссылке подтверждённым
-                студентам.
-              </small>
-              <button disabled={busy}>Опубликовать</button>
-            </form>
-          </>
-        )
+        )}
+      </details>
+      {card.status === 'published' && (
+        <label>
+          Ссылка на событие
+          <input
+            readOnly
+            onFocus={(e) => e.target.select()}
+            value={location.origin + '/events/' + card.id}
+          />
+        </label>
       )}
-      {error && <p role="alert">{error}</p>}
-      <button className="quiet" disabled={busy} onClick={() => navigate(null)}>
-        Мой профиль
+    </>
+  )
+}
+
+function EventPage({ token, id, admin, profile, navigate }: Props) {
+  const result = usePrivate<EventCard>(token, '/events/' + id)
+  const [edit, setEdit] = useState(false)
+  const [confirm, setConfirm] = useState<'archive' | 'cancel' | null>(null)
+  const { run, busy, error } = useAction()
+  const card = result.data
+  const toCatalog = () => navigate('/')
+  const archive = confirm === 'archive'
+  return (
+    <>
+      <button className="quiet back" onClick={toCatalog}>
+        <ArrowLeft size={18} />
+        Все мероприятия
       </button>
+      {result.isError ? (
+        <>
+          <h1>Событие недоступно</h1>
+          <Retry retry={result.refetch} />
+        </>
+      ) : !card ? (
+        <p role="status">Загружаем событие…</p>
+      ) : (
+        <>
+          <CardDetails card={card} />
+          {card.participation === 'team' && card.status !== 'draft' && (
+            <Discovery
+              token={token}
+              card={card}
+              profile={profile}
+              onProfile={() => navigate('/me')}
+            />
+          )}
+          {admin && (
+            <>
+              <h2>Управление</h2>
+              {card.status !== 'cancelled' && (
+                <>
+                  <button onClick={() => setEdit(true)}>
+                    Редактировать событие
+                  </button>
+                  {edit && (
+                    <EventEditor
+                      token={token}
+                      card={card}
+                      close={() => setEdit(false)}
+                      done={() => {
+                        setEdit(false)
+                        void result.refetch()
+                      }}
+                    />
+                  )}
+                </>
+              )}
+              {card.status === 'published' && (
+                <button
+                  className="quiet danger"
+                  onClick={() => setConfirm('cancel')}
+                >
+                  Отменить мероприятие
+                </button>
+              )}
+              <button
+                className="quiet danger"
+                onClick={() => setConfirm('archive')}
+              >
+                В архив
+              </button>
+              {confirm && (
+                <Sheet
+                  title={
+                    archive ? 'Архивировать событие?' : 'Отменить событие?'
+                  }
+                  busy={busy}
+                  close={() => setConfirm(null)}
+                >
+                  <p>
+                    {archive
+                      ? 'После архивации ссылка перестанет открываться.'
+                      : 'Набор прекратится. Карточка останется в каталоге с пометкой об отмене.'}
+                  </p>
+                  {error && <p role="alert">{error}</p>}
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        await api(
+                          '/events/' + id + '/' + confirm,
+                          token,
+                          undefined,
+                          'POST',
+                        )
+                        setConfirm(null)
+                        if (archive) navigate('/', true)
+                        else await result.refetch()
+                      })
+                    }
+                  >
+                    {archive ? 'Подтвердить архивацию' : 'Подтвердить отмену'}
+                  </button>
+                </Sheet>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+export function Events(props: Props) {
+  const initial = useRef(!props.id)
+  if (props.id) {
+    return <EventPage key={props.id} {...props} />
+  }
+  return <Catalog {...props} initial={initial} />
+}
+
+function Catalog({
+  token,
+  admin,
+  navigate,
+  initial,
+}: Props & { initial: { current: boolean } }) {
+  const [create, setCreate] = useState(false)
+  const {
+    state: { query, drafts, offset },
+    patch,
+    restoreScroll,
+  } = useListState('/events')
+  const result = usePrivate<Page<EventCard>>(
+    token,
+    '/events?' +
+      new URLSearchParams({
+        q: query,
+        limit: String(pageSize),
+        offset: String(offset),
+        drafts: String(drafts),
+      }),
+  )
+  const page = result.data
+  useEffect(() => {
+    if (!page || result.isFetching) return
+    if (
+      initial.current &&
+      page.total === 1 &&
+      page.items[0]?.recruitment_open &&
+      !admin &&
+      !query
+    ) {
+      navigate('/events/' + page.items[0].id, true)
+    } else restoreScroll()
+    initial.current = false
+  }, [page, admin, query, navigate, result.isFetching, initial, restoreScroll])
+  return (
+    <>
+      <h1>Мероприятия</h1>
+      {admin && (
+        <>
+          <button onClick={() => setCreate(true)}>
+            <Plus size={18} />
+            Создать событие
+          </button>
+          {create && (
+            <EventEditor
+              token={token}
+              close={() => setCreate(false)}
+              done={(card) => {
+                setCreate(false)
+                patch({ drafts: card.status === 'draft', query: '' })
+                navigate('/events/' + card.id)
+              }}
+            />
+          )}
+          <button
+            className="quiet"
+            onClick={() => {
+              patch({ drafts: !drafts, query: '' })
+            }}
+          >
+            {drafts ? 'К публикациям' : 'Черновики'}
+          </button>
+        </>
+      )}
+      {drafts && <h2>Черновики</h2>}
+      <Search
+        label="Найти мероприятие"
+        query={query}
+        submit={(q) => {
+          patch({ query: q })
+        }}
+      />
+      {query && (
+        <button
+          className="quiet"
+          onClick={() => {
+            patch({ query: '' })
+          }}
+        >
+          Сбросить поиск
+        </button>
+      )}
+      {result.isError ? (
+        <Retry retry={result.refetch} />
+      ) : !page ? (
+        <p role="status">Загружаем мероприятия…</p>
+      ) : (
+        <>
+          {!page.items.length && (
+            <p>
+              {query
+                ? 'Ничего не найдено. Попробуйте другую тему.'
+                : drafts
+                  ? 'Черновиков пока нет.'
+                  : 'Пока нет опубликованных мероприятий.'}
+            </p>
+          )}
+          {page.items.map((card) => (
+            <article key={card.id}>
+              <small>
+                {[card.category, card.format].filter(Boolean).join(' · ')}
+              </small>
+              <h2>
+                <button
+                  className="card-title"
+                  onClick={() => {
+                    navigate('/events/' + card.id)
+                  }}
+                >
+                  {card.title}
+                  <ChevronRight aria-hidden />
+                </button>
+              </h2>
+              <Summary card={card} />
+              {card.recruitment_open && (
+                <small>
+                  Команды · {card.team_count} · Участники ·{' '}
+                  {card.participant_count}
+                </small>
+              )}
+              {card.my_status && (
+                <strong>Моя анкета · {statusLabel[card.my_status]}</strong>
+              )}
+            </article>
+          ))}
+          <Pager
+            total={page.total}
+            offset={offset}
+            change={(n) => {
+              patch({ offset: n })
+              window.scrollTo(0, 0)
+            }}
+          />
+        </>
+      )}
     </>
   )
 }

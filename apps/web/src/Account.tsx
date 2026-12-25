@@ -1,12 +1,22 @@
 import { Events } from './Events'
 import { api } from './api'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { degrees } from './eventData'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, Orbit, ShieldCheck, LogOut } from 'lucide-react'
+import {
+  ChevronRight,
+  Orbit,
+  ShieldCheck,
+  LogOut,
+  Sun,
+  Moon,
+  Search,
+  UserRound,
+} from 'lucide-react'
 import './account.css'
 
 type Config = { demo: boolean; domain: string; cooldown: number }
-type Profile = {
+export type Profile = {
   name: string
   degree: 'bachelor' | 'master'
   course: number
@@ -20,7 +30,6 @@ type Me = {
   profile: Profile | null
 }
 type Card = Pick<Profile, 'name' | 'degree' | 'course' | 'bio'>
-const degrees = { bachelor: 'Бакалавриат', master: 'Магистратура' }
 const modes = {
   event: 'Только при поиске на событии',
   students: 'Всем подтверждённым студентам',
@@ -38,7 +47,48 @@ const empty: Profile = {
   visibility: 'event',
   bio: '',
 }
-const target = location.pathname.match(/^\/profiles\/([0-9a-f-]{36})$/i)?.[1]
+type BackButton = {
+  onClick: (handler: () => void) => void
+  offClick: (handler: () => void) => void
+  show: () => void
+  hide: () => void
+}
+function useRoute() {
+  const [path, setPath] = useState(location.pathname)
+  function navigate(next: string, replace = false) {
+    if (replace) history.replaceState(null, '', next)
+    else if (next !== path) history.pushState({ inside: true }, '', next)
+    setPath(next)
+    window.scrollTo(0, 0)
+  }
+  useEffect(() => {
+    function pop() {
+      setPath(location.pathname)
+      window.scrollTo(0, 0)
+    }
+    const back = (
+      window as Window & { Telegram?: { WebApp?: { BackButton?: BackButton } } }
+    ).Telegram?.WebApp?.BackButton
+    function goBack() {
+      const dialog = document.querySelector('dialog[open]')
+      if (dialog)
+        dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+      else if (history.state?.inside) history.back()
+      else navigate('/', true)
+    }
+    window.addEventListener('popstate', pop)
+    if (path !== '/') {
+      back?.onClick(goBack)
+      back?.show()
+    }
+    return () => {
+      window.removeEventListener('popstate', pop)
+      back?.offClick(goBack)
+      back?.hide()
+    }
+  }, [path])
+  return { path, navigate }
+}
 
 function Summary({ card }: { card: Card }) {
   return (
@@ -62,16 +112,11 @@ export function Account() {
     queryFn: () => api<Config>('/auth/config'),
     retry: false,
   })
-  const [eventId, setEventId] = useState<string | null>(
-    () => location.pathname.match(/^\/events\/([0-9a-f-]{36})$/i)?.[1] ?? null,
-  )
-  const [creating, setCreating] = useState(false)
-  function navigateEvent(id: string | null) {
-    history.replaceState(null, '', id ? '/events/' + id : '/')
-    setEventId(id)
-    setCreating(false)
-    setError('')
-  }
+  const { path, navigate } = useRoute()
+  const eventId = path.match(/^\/events\/([0-9a-f-]{36})$/i)?.[1] ?? null
+  const target = path.match(/^\/profiles\/([0-9a-f-]{36})$/i)?.[1]
+  const [light, setLight] = useState(false)
+  const [returnPath, setReturnPath] = useState('/')
   const [token, setToken] = useState('')
   const [me, setMe] = useState<Me | null>(null)
   const [profile, setProfile] = useState<Profile>(empty)
@@ -83,8 +128,13 @@ export function Account() {
   const [saved, setSaved] = useState(false)
   const [preview, setPreview] = useState(false)
   const [confirm, setConfirm] = useState(false)
-  const [showTarget, setShowTarget] = useState(!!target)
-  const viewing = !!(showTarget && target && me?.email)
+  const viewing = !!(target && me?.email)
+  useEffect(() => {
+    setConfirm(false)
+    setSaved(false)
+    setPreview(false)
+    setError('')
+  }, [path])
   const other = useQuery({
     queryKey: ['card', target, me?.id],
     enabled: viewing,
@@ -158,11 +208,41 @@ export function Account() {
     setPreview(false)
   }
   return (
-    <main className="account">
+    <main className={light ? 'account light' : 'account'}>
       <header>
         <Orbit aria-hidden /> CU-Around {config?.demo && <small>Демо</small>}
+        <button
+          className="quiet icon"
+          aria-label="Сменить тему"
+          onClick={() => setLight(!light)}
+        >
+          {light ? <Moon size={18} /> : <Sun size={18} />}
+        </button>
       </header>
       <section aria-busy={busy}>
+        {me?.email && (
+          <nav aria-label="Разделы">
+            <button
+              disabled={busy}
+              aria-pressed={path !== '/me' && !target}
+              onClick={() => navigate('/')}
+            >
+              <Search size={17} />
+              Поиск
+            </button>
+            <button
+              disabled={busy}
+              aria-pressed={path === '/me'}
+              onClick={() => {
+                if (path !== '/me') setReturnPath(eventId ? path : '/')
+                navigate('/me')
+              }}
+            >
+              <UserRound size={17} />
+              Профиль
+            </button>
+          </nav>
+        )}
         {isError ? (
           <>
             <h1>Нет связи с сервером</h1>
@@ -271,13 +351,16 @@ export function Account() {
               )}
             </form>
           </>
-        ) : eventId || creating ? (
+        ) : !viewing && path !== '/me' ? (
           <Events
-            key={eventId ?? 'new'}
+            profile={me.profile}
             id={eventId}
             token={token}
             admin={me.can_publish_events}
-            navigate={navigateEvent}
+            navigate={(next, replace) => {
+              if (next === '/me') setReturnPath(path)
+              navigate(next, replace)
+            }}
           />
         ) : viewing ? (
           <>
@@ -291,8 +374,7 @@ export function Account() {
             )}
             <button
               onClick={() => {
-                history.replaceState(null, '', '/')
-                setShowTarget(false)
+                navigate('/me')
               }}
             >
               Мой профиль
@@ -301,8 +383,10 @@ export function Account() {
         ) : (
           <>
             <h1>Мой профиль</h1>
-            {me.can_publish_events && (
-              <button onClick={() => setCreating(true)}>Создать событие</button>
+            {returnPath !== '/' && (
+              <button className="quiet" onClick={() => navigate(returnPath)}>
+                Вернуться к событию
+              </button>
             )}
             <small>
               <ShieldCheck size={16} /> {me.email}
@@ -384,8 +468,10 @@ export function Account() {
                 </select>
               </label>
               <small>
-                Почта видна только вам. Скрытие из поиска не скроет имя и курс
-                от участников вашей команды и получателей ваших откликов.
+                Почта видна только вам. При скрытии профиля все активные анкеты
+                будут приостановлены. Вы сможете возобновить их вручную. Скрытие
+                из поиска не скроет имя и курс от участников вашей команды и
+                получателей ваших откликов.
               </small>
               <button disabled={busy || !profile.name.trim()}>Сохранить</button>
               {saved && <p role="status">Изменения сохранены</p>}
@@ -400,7 +486,11 @@ export function Account() {
                 (profile.visibility === 'students' ? (
                   <Summary card={profile} />
                 ) : (
-                  <p>Вне активного поиска профиль недоступен.</p>
+                  <p>
+                    {profile.visibility === 'hidden'
+                      ? 'Профиль скрыт из поиска.'
+                      : 'Данные видны только в активных анкетах конкретных мероприятий.'}
+                  </p>
                 ))}
             </form>
           </>
@@ -416,13 +506,15 @@ export function Account() {
               <LogOut size={17} />
               Выйти
             </button>
-            <button
-              className="quiet danger"
-              disabled={busy}
-              onClick={() => setConfirm(!confirm)}
-            >
-              {confirm ? 'Отмена' : 'Удалить аккаунт'}
-            </button>
+            {(!me.email || path === '/me') && (
+              <button
+                className="quiet danger"
+                disabled={busy}
+                onClick={() => setConfirm(!confirm)}
+              >
+                {confirm ? 'Отмена' : 'Удалить аккаунт'}
+              </button>
+            )}
           </div>
         )}
         {confirm && (
