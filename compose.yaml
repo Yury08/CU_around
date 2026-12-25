@@ -1,0 +1,90 @@
+x-api: &api
+  build: ./apps/api
+  environment:
+    APP_ENV: ${APP_ENV-local}
+    DEMO_MODE: ${DEMO_MODE-true}
+    TEST_AUTH: ${TEST_AUTH-false}
+    DATABASE_URL: postgresql+psycopg://cu@postgres:5432/cu
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run make init first}
+    REDIS_URL: redis://redis:6379/0
+
+x-health: &health
+  interval: 3s
+  timeout: 5s
+  retries: 20
+  start_period: 5s
+
+services:
+  postgres:
+    image: postgres:17.5-alpine
+    environment:
+      POSTGRES_USER: cu
+      POSTGRES_DB: cu
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run make init first}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cu", "-d", "cu"]
+
+  redis:
+    image: redis:7.4.5-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "redis-cli", "ping"]
+
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+      - "127.0.0.1:${SMTP_PORT:-1025}:1025"
+
+  migrate:
+    <<: *api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+
+  api:
+    <<: *api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=4).close()"]
+
+  web:
+    build: ./apps/web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:8080"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+
+  api-test:
+    <<: *api
+    profiles: ["test"]
+    build:
+      context: ./apps/api
+      target: test
+    command:
+      - sh
+      - -ec
+      - |
+        python -m ruff check .
+        python -m ruff format --check .
+        python -m mypy .
+        RUN_INTEGRATION=1 python -m pytest
+
+volumes:
+  pgdata:

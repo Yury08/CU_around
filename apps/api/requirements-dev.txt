@@ -1,0 +1,12 @@
+-r requirements.txt
+certifi==2025.11.12
+httpcore==1.0.9
+httpx==0.28.1
+iniconfig==2.3.0
+mypy==1.18.2
+mypy-extensions==1.1.0
+packaging==25.0
+pathspec==0.12.1
+pluggy==1.6.0
+pytest==8.3.5
+ruff==0.14.6
