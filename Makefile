@@ -24,7 +24,7 @@ migrate: init
 
 smoke:
 	python3 scripts/smoke.py
-	docker compose exec -T postgres psql -U cu -d cu -Atc 'SELECT version_num FROM alembic_version' | grep -Fx 0001_baseline
+	docker compose exec -T postgres psql -U cu -d cu -Atc 'SELECT version_num FROM alembic_version' | grep -Fx 0002_identity
 
 types: TYPE_ARGS=--write
 contract types:

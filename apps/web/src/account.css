@@ -1,0 +1,91 @@
+.account {
+  gap: 20px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.account section {
+  padding: clamp(18px, 6vw, 32px);
+  text-align: left;
+  min-width: 0;
+}
+.account h1 {
+  margin: 0 0 15px;
+}
+.account p {
+  margin: 12px 0;
+  max-width: none;
+}
+.account small {
+  display: block;
+  color: #53617c;
+  margin: 4px 0;
+}
+.account header small {
+  background: #e2e8ff;
+  padding: 3px 10px;
+  border-radius: 20px;
+  color: #3843ab;
+}
+.account label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 16px;
+}
+.account :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  background: #f7f8fd;
+  color: inherit;
+  font: 400 16px system-ui;
+  padding: 11px;
+  border: 1px solid #c5cde3;
+  border-radius: 12px;
+  min-height: 46px;
+}
+.account textarea {
+  resize: vertical;
+}
+.account button {
+  margin-top: 14px;
+  min-height: 48px;
+  font-size: 15px;
+}
+.account .alias {
+  justify-content: space-between;
+  padding-inline: 16px;
+}
+.account .alias + .alias,
+.summary {
+  background: #edf0ff;
+  color: #263d9e;
+}
+.account .quiet {
+  background: transparent;
+  color: #384bb3;
+  margin-top: 4px;
+}
+.account .danger,
+.account [role='alert'] {
+  color: #a52e1b;
+}
+.account .actions {
+  display: flex;
+  flex-wrap: wrap;
+  border-top: 1px solid #dde2f2;
+  margin-top: 14px;
+}
+.actions button {
+  flex: 1 1 auto;
+  width: auto;
+}
+.summary {
+  padding: 15px;
+  border-radius: 14px;
+}
+.account a {
+  color: #425477;
+  display: inline-block;
+  padding: 12px;
+}
