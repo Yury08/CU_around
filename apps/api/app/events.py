@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Self
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import AwareDatetime, Field, model_validator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -66,6 +66,43 @@ async def publish(req: Request, me: Admin, body: EventInput) -> Event:
         )
         await audit(conn, event_id, me.id, "publish")
     return Event(id=event_id, published_at=published_at, **body.model_dump())
+
+
+class Catalog(Input):
+    items: list[Event]
+    total: int
+
+
+@router.get("")
+async def catalog(
+    req: Request,
+    me: Student,
+    q: Annotated[str, Query(max_length=100)] = "",
+    limit: Annotated[int, Query(ge=1, le=50)] = 12,
+    offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
+) -> Catalog:
+    params = {
+        "demo": settings(req).demo,
+        "q": q.strip(),
+        "limit": limit,
+        "offset": offset,
+    }
+    where = """FROM events WHERE demo=:demo AND archived_at IS NULL
+        AND strpos(lower(concat_ws(' ',title,theme)),lower(:q))>0"""
+    async with req.app.state.db.connect() as conn:
+        total = await conn.scalar(text("SELECT count(*) " + where), params)
+        rows = await conn.execute(
+            text(
+                """SELECT id,title,theme,description,min_size,max_size,
+            recruitment_deadline,published_at """
+                + where
+                + """
+            ORDER BY recruitment_deadline NULLS LAST, published_at DESC,id
+            LIMIT :limit OFFSET :offset"""
+            ),
+            params,
+        )
+    return Catalog(items=[Event(**row) for row in rows.mappings()], total=total)
 
 
 @router.get("/{event_id}")

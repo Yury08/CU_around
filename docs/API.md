@@ -29,7 +29,7 @@ POST /auth/email принимает email, POST /auth/verify — email и стр
 GET /me доступен владельцу до подтверждения. PUT /me принимает name, degree
 (bachelor или master), course, visibility (event, students, hidden), bio.
 GET /profiles/{id} возвращает только публичные поля подтверждённому зрителю.
-Для event доступ другим закрыт до появления активных анкет P3. Закрытый и
+Для event доступ другим открыт только в контексте события с активной анкетой. Закрытый и
 отсутствующий профиль возвращают одинаковый 404.
 
 ## P3 · Публикация и открытие по ссылке
@@ -47,5 +47,43 @@ GET /api/v1/me возвращает can_publish_events. Право выдаёт 
 - Административные действия записываются с UUID исполнителя и временем в той же
   транзакции. Клиентская ссылка /events/{id} сохраняется при входе и проверке почты.
 
-Остальные поля события, редактирование, каталог и поиск участников относятся
-к следующим сценариям P3. Набор и внешняя регистрация имеют разные сроки.
+## P3 · Каталог и подбор
+
+Префикс /api/v1. Везде требуется подтверждение почты. Списки возвращают
+{items, total}, принимают limit (1–50, по умолчанию 12), offset (от 0) и q
+(до 100 знаков, подстрока без учёта регистра). total учитывает видимость и фильтры.
+
+- GET /events — публикации по ближайшему сроку набора, затем по новизне.
+  Поиск по названию, теме, организатору и категории. GET /events/{id} и строки
+  каталога содержат поля ввода, id, published_at, status (published или cancelled),
+  recruitment_open (bool), team_count, participant_count, my_status (статус своей
+  анкеты или null). Черновики видны только администратору в GET /events?drafts=true.
+  GET /events/{id} для него также открывает draft. Архив недоступен всем.
+- Администратор создаёт событие через POST /events и заменяет через PUT /events/{id}.
+  К прежним полям добавлены organizer, category, format (строки до 120), restrictions
+  (до 1000), source_url, registration_url (HTTPS до 500 или null), external_id (до 120),
+  origin (manual по умолчанию, до 80), participation (team по умолчанию или individual),
+  starts_at, ends_at, registration_deadline, checked_at (даты с зоной или null),
+  recommended_roles, required_roles (массивы до 12 строк по 48), mixed_courses
+  и single_team (bool, оба true по умолчанию), status (draft или published по умолчанию).
+  Для individual размеры 1 и 1, без ролей и набора. Опубликованное нельзя вернуть
+  в черновик. POST /events/{id}/cancel отменяет публикацию с сохранением карточки
+  со статусом cancelled (204). Отменённое можно архивировать, нельзя изменить.
+- GET /events/{id}/teams — открытые наборы. Поля id, name, idea, filled, capacity,
+  roles (открытые), skills, goal, hours (часов в неделю), deadline (дата или null),
+  reasons (массив строк). В P3 только чтение вымышленных наборов demo.
+- GET /events/{id}/participants — активные анкеты. Поля id (UUID владельца), name,
+  degree, course, role, additional_roles, skills, goal, hours, description, portfolio,
+  reasons. GET /events/{id}/participants/{uid} применяет те же ограничения.
+  Оба списка принимают role, skill (можно повторять), goal, hours (минимум), course,
+  degree. Для команд курс и ступень относятся к одному участнику демосостава.
+- GET /events/{id}/me — своя анкета или null. PUT /events/{id}/me сохраняет и
+  возвращает только поля анкеты. role (до 48), additional_roles и skills
+  (до 12 строк по 48), goal (до 120), hours (1–168 или null), description
+  (до 800), portfolio (HTTPS до 500 или null), status (draft, active, paused,
+  closed). Строки по умолчанию пусты, массивы пусты. Для активации нужны роль,
+  заполненный и не скрытый профиль, открытый набор. Допустимы draft → active,
+  active → paused, paused → active, закрытие из любого состояния и новый draft
+  после closed. PUT с тем же статусом редактирует анкету. Скрытие профиля ставит
+  активные анкеты на паузу. После окончания набора можно закрыть свою анкету.
+  Ошибки перехода и закрытого набора дают 409, ошибки полей 422.

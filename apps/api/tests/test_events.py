@@ -57,7 +57,11 @@ def test_publish_open_archive(monkeypatch: pytest.MonkeyPatch) -> None:
 
         admin = login("admin")
         student = login("student")
-        event = {"title": "Буткемп", "theme": "Анализ данных", "description": "Два дня"}
+        event = {
+            "title": "Буткемп " + run,
+            "theme": "Анализ данных",
+            "description": "Два дня",
+        }
         assert client.post(EVENTS, headers=admin, json=event).status_code == 403
         confirm(admin, "a")
         assert client.get(API + "/me", headers=admin).json()["can_publish_events"]
@@ -77,12 +81,24 @@ def test_publish_open_archive(monkeypatch: pytest.MonkeyPatch) -> None:
         url = EVENTS + "/" + card["id"]
         assert client.get(url).status_code == 401
         assert client.get(url, headers=student).status_code == 403
+        assert client.get(EVENTS, headers=student).status_code == 403
         confirm(student, "b")
+        search = EVENTS + "?q=" + run.upper()
+        assert client.get(search, headers=student).json() == {
+            "items": [card],
+            "total": 1,
+        }
+        assert client.get(search + "&offset=1", headers=student).json() == {
+            "items": [],
+            "total": 1,
+        }
+        assert client.get(search + "&limit=51", headers=student).status_code == 422
         assert not client.get(API + "/me", headers=student).json()["can_publish_events"]
         assert client.post(EVENTS, headers=student, json=event).status_code == 403
         assert client.get(url, headers=student).json() == card
         assert client.post(url + "/archive", headers=student).status_code == 403
         assert client.post(url + "/archive", headers=admin).status_code == 204
+        assert client.get(search, headers=student).json() == {"items": [], "total": 0}
         archived = client.get(url, headers=student)
         assert archived.status_code == 404
         assert (
