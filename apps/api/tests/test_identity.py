@@ -83,6 +83,27 @@ def test_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
         )
         confirm(a, "a")
         confirm(b, "b")
+
+        # A second verified code for the same address cannot transfer ownership.
+        other = login("admin")
+        duplicate = run + "a@example.test"
+        assert (
+            client.post(
+                API + "/auth/email", headers=other, json={"email": duplicate}
+            ).status_code
+            == 204
+        )
+        conflict = client.post(
+            API + "/auth/verify",
+            headers=other,
+            json={"email": duplicate, "code": outbox[duplicate]},
+        )
+        assert conflict.status_code == 409
+        assert conflict.json()["detail"]["code"] == "unavailable_email"
+        assert duplicate not in conflict.text
+        assert client.get(me, headers=other).json()["email"] is None
+        assert client.get(me, headers=a).json()["email"] == duplicate
+        assert client.delete(me, headers=other).status_code == 204
         data = {"degree": "master", "course": 3, "name": "Ира"}
         assert client.put(me, headers=a, json=data).status_code == 422
         data["course"] = 2
