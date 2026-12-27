@@ -116,5 +116,78 @@ def check_discovery(browser: Browser, address: str) -> None:
     press(student, "Все мероприятия")
     student.go_back()
     expect(student.locator("h1")).to_have_text(title)
+    check_teams(browser, root, student)
     student.close()
     admin.close()
+
+
+def check_teams(browser: Browser, root: str, student: Page) -> None:
+    """Use the verified P3 student with a closed search and a seeded captain."""
+    event_url = student.url
+    press(student, "Команды · 1")
+    press(student, "Подробнее о команде")
+    expect(student.locator("h1")).to_have_text("Маршрут")
+    link = student.url
+    assert link.startswith(root + "/teams/")
+    press(student, "Откликнуться")
+    student.get_by_label("Роль в команде").select_option(label="Backend")
+    student.get_by_label("Комментарий").fill("Могу сделать API")
+    layout(student)
+    press(student, "Отправить отклик")
+    expect(student.get_by_text("Ждёт ответа", exact=True)).to_be_visible()
+    captain = browser.new_page(base_url=root, viewport={"width": 320, "height": 720})
+    captain.goto(link)
+    press(captain, "Капитан")
+    expect(captain.locator("h1")).to_have_text("Маршрут")
+    expect(captain.get_by_text("Могу сделать API")).to_be_visible()
+    layout(captain)
+    press(captain, "Принять")
+    expect(captain.get_by_text("Состав готов", exact=True)).to_be_visible()
+    expect(captain.get_by_text("Состав · 4/5", exact=False)).to_be_visible()
+    expect(captain.get_by_text("Ищут · Дизайнер", exact=True)).to_be_visible()
+    expect(captain.get_by_text("Капитан отметил регистрацию")).to_have_count(0)
+    press(captain, "Я зарегистрировал команду")
+    expect(captain.get_by_text("Капитан отметил регистрацию")).to_be_visible()
+    press(captain, "Редактировать команду")
+    captain.get_by_label("Название команды").fill("Маршрут " + "Волна" * 14)
+    layout(captain)
+    press(captain, "Сохранить команду")
+    expect(captain.locator("h1")).to_contain_text("Волна")
+    layout(captain)
+    press(student, "Мои команды")
+    student.get_by_role("button", name="4/5").click()
+    expect(student.get_by_text("Капитан отметил регистрацию")).to_be_visible()
+    expect(student.get_by_role("button", name="Редактировать команду")).to_have_count(0)
+    press(student, "Выйти из команды")
+    press(student, "Подтвердить выход")
+    expect(student.locator("h1")).to_have_text("Мои команды")
+    press(captain, "Мои команды")
+    captain.get_by_role("button", name="3/5").click()
+    expect(captain.get_by_text("Состав изменился.", exact=False)).to_be_visible()
+    captain.close()
+
+    student.goto(event_url)
+    press(student, "Студент")
+    press(student, "Создать команду")
+    for label, value in [
+        ("Название команды", "Траектория"),
+        ("Идея", "Карта маршрутов"),
+        ("Цель команды", "Практика"),
+        ("Роль капитана", "Аналитик"),
+        ("Открытые места", "Backend, Backend"),
+    ]:
+        student.get_by_label(label, exact=True).fill(value)
+    layout(student)
+    press(student, "Сохранить команду")
+    expect(student.locator("h1")).to_have_text("Траектория")
+    press(student, "К событию")
+    press(student, "Участники · 3")
+    student.locator("article").filter(has_text="Мира Ветрова").get_by_role(
+        "button", name="Пригласить"
+    ).click()
+    expect(student.get_by_label("Роль в команде")).to_be_visible()
+    layout(student)
+    press(student, "Отправить приглашение")
+    expect(student.get_by_text("Ждёт ответа", exact=True)).to_be_visible()
+    press(student, "Отозвать")
+    expect(student.get_by_text("Отозвано", exact=True)).to_be_visible()

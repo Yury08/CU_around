@@ -26,6 +26,9 @@ import {
   useListState,
   usePrivate,
 } from './EventUI'
+import { Invite } from './Requests'
+import { TeamEditor } from './TeamEditor'
+import type { Navigate } from './teamData'
 import { SearchEditor } from './SearchEditor'
 
 function FilterSheet({
@@ -131,8 +134,15 @@ function FilterSheet({
   )
 }
 
-function Listing({ item }: { item: Team | Participant }) {
-  const [expanded, setExpanded] = useState(false)
+function Listing({
+  item,
+  navigate,
+  invite,
+}: {
+  item: Team | Participant
+  navigate: Navigate
+  invite: (candidate: Participant) => void
+}) {
   const team = 'roles' in item
   return (
     <article>
@@ -146,7 +156,7 @@ function Listing({ item }: { item: Team | Participant }) {
       </h3>
       {team ? (
         <>
-          <p className={expanded ? 'multiline' : 'excerpt'}>{item.idea}</p>
+          <p className="excerpt">{item.idea}</p>
           <strong className="theme">Ищут · {item.roles.join(', ')}</strong>
           {item.deadline && <small>Набор до {moscow(item.deadline)}</small>}
         </>
@@ -164,19 +174,17 @@ function Listing({ item }: { item: Team | Participant }) {
       )}
       {item.goal && <p>{item.goal}</p>}
       {item.hours && <small>{item.hours} ч в неделю</small>}
-      {(!team || expanded) && item.skills.length > 0 && (
-        <p>{item.skills.join(' · ')}</p>
-      )}
+      {item.skills.length > 0 && <p>{item.skills.join(' · ')}</p>}
       {item.reasons.length > 0 && (
         <small className="theme">{item.reasons.join(' · ')}</small>
       )}
-      {team && (
-        <button
-          className="quiet"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? 'Свернуть' : 'Подробнее о команде'}
+      {team ? (
+        <button onClick={() => navigate('/teams/' + item.id)}>
+          Подробнее о команде
+        </button>
+      ) : (
+        <button className="quiet" onClick={() => invite(item)}>
+          Пригласить
         </button>
       )}
     </article>
@@ -187,9 +195,10 @@ type Props = {
   token: string
   card: EventCard
   profile: Profile | null
-  onProfile: () => void
+  navigate: Navigate
 }
-export function Discovery({ token, card, profile, onProfile }: Props) {
+export function Discovery({ token, card, profile, navigate }: Props) {
+  const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState(false)
   const client = useQueryClient()
   const [message, setMessage] = useState('')
@@ -219,13 +228,28 @@ export function Discovery({ token, card, profile, onProfile }: Props) {
             : 'Ищу команду'}
         </button>
       )}
+      {card.recruitment_open && (
+        <button className="quiet" onClick={() => setCreating(true)}>
+          Создать команду
+        </button>
+      )}
+      {creating && (
+        <TeamEditor
+          eventId={card.id}
+          token={token}
+          navigate={navigate}
+          capacity={card.max_size}
+          hasProfile={!!profile}
+          close={() => setCreating(false)}
+        />
+      )}
       {message && <p role="status">{message}</p>}
       {editing && (
         <SearchEditor
           token={token}
           path={path}
           profile={profile}
-          onProfile={onProfile}
+          onProfile={() => navigate('/me')}
           open={card.recruitment_open}
           close={() => setEditing(false)}
           saved={(status) => {
@@ -236,12 +260,13 @@ export function Discovery({ token, card, profile, onProfile }: Props) {
         />
       )}
       {card.recruitment_open && (
-        <Results token={token} path={path} card={card} />
+        <Results navigate={navigate} token={token} path={path} card={card} />
       )}
     </>
   )
 }
 function Results({
+  navigate,
   token,
   path,
   card,
@@ -249,7 +274,9 @@ function Results({
   token: string
   path: string
   card: EventCard
+  navigate: Navigate
 }) {
+  const [candidate, invite] = useState<Participant>()
   const {
     state: { teams, filters, query, offset },
     patch,
@@ -333,6 +360,15 @@ function Results({
           close={() => setEditing(false)}
         />
       )}
+      {candidate && (
+        <Invite
+          token={token}
+          eventId={card.id}
+          candidate={candidate}
+          navigate={navigate}
+          close={() => invite(undefined)}
+        />
+      )}
       {result.isError ? (
         <Retry retry={result.refetch} />
       ) : !page ? (
@@ -350,7 +386,12 @@ function Results({
             </p>
           )}
           {page.items.map((item) => (
-            <Listing key={item.id} item={item} />
+            <Listing
+              key={item.id}
+              item={item}
+              navigate={navigate}
+              invite={invite}
+            />
           ))}
           <Pager
             total={page.total}

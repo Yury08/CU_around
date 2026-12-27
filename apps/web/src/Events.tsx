@@ -152,7 +152,7 @@ function EventPage({ token, id, admin, profile, navigate }: Props) {
               token={token}
               card={card}
               profile={profile}
-              onProfile={() => navigate('/me')}
+              navigate={navigate}
             />
           )}
           {admin && (

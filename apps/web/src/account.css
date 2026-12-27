@@ -351,3 +351,23 @@ main.account {
     max-height: 90dvh;
   }
 }
+.account nav button {
+  flex-direction: column;
+  text-wrap: balance;
+}
+.account .controls button {
+  max-width: 100%;
+}
+.account article a {
+  max-width: 100%;
+}
+@media (min-width: 410px) {
+  .account nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 409px) {
+  .account nav button {
+    flex-direction: row;
+  }
+}

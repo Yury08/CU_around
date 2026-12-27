@@ -1,3 +1,6 @@
+import { Requests } from './Requests'
+import { MyTeams, TeamPage } from './Teams'
+import { ContactSettings } from './TeamEditor'
 import { Events } from './Events'
 import { api } from './api'
 import { useEffect, useState } from 'react'
@@ -6,6 +9,8 @@ import { useQuery } from '@tanstack/react-query'
 import {
   ChevronRight,
   Orbit,
+  Users,
+  Inbox,
   ShieldCheck,
   LogOut,
   Sun,
@@ -114,6 +119,12 @@ export function Account() {
   })
   const { path, navigate } = useRoute()
   const eventId = path.match(/^\/events\/([0-9a-f-]{36})$/i)?.[1] ?? null
+  const teamId = path.match(/^\/teams\/([0-9a-f-]{36})$/i)?.[1]
+  function go(next: string, replace = false) {
+    if (next === '/me' && path !== '/me')
+      setReturnPath(teamId || eventId ? path : '/')
+    navigate(next, replace)
+  }
   const target = path.match(/^\/profiles\/([0-9a-f-]{36})$/i)?.[1]
   const [light, setLight] = useState(false)
   const [returnPath, setReturnPath] = useState('/')
@@ -224,7 +235,7 @@ export function Account() {
           <nav aria-label="Разделы">
             <button
               disabled={busy}
-              aria-pressed={path !== '/me' && !target}
+              aria-pressed={path === '/' || !!eventId}
               onClick={() => navigate('/')}
             >
               <Search size={17} />
@@ -232,11 +243,24 @@ export function Account() {
             </button>
             <button
               disabled={busy}
+              aria-pressed={path === '/teams' || !!teamId}
+              onClick={() => navigate('/teams')}
+            >
+              <Users size={17} />
+              Мои команды
+            </button>
+            <button
+              disabled={busy}
+              aria-pressed={path === '/requests'}
+              onClick={() => navigate('/requests')}
+            >
+              <Inbox size={17} />
+              Заявки
+            </button>
+            <button
+              disabled={busy}
               aria-pressed={path === '/me'}
-              onClick={() => {
-                if (path !== '/me') setReturnPath(eventId ? path : '/')
-                navigate('/me')
-              }}
+              onClick={() => go('/me')}
             >
               <UserRound size={17} />
               Профиль
@@ -351,16 +375,25 @@ export function Account() {
               )}
             </form>
           </>
+        ) : teamId ? (
+          <TeamPage
+            key={teamId}
+            id={teamId}
+            token={token}
+            navigate={go}
+            hasProfile={!!me.profile}
+          />
+        ) : path === '/teams' ? (
+          <MyTeams token={token} navigate={go} />
+        ) : path === '/requests' ? (
+          <Requests token={token} navigate={go} />
         ) : !viewing && path !== '/me' ? (
           <Events
             profile={me.profile}
             id={eventId}
             token={token}
             admin={me.can_publish_events}
-            navigate={(next, replace) => {
-              if (next === '/me') setReturnPath(path)
-              navigate(next, replace)
-            }}
+            navigate={go}
           />
         ) : viewing ? (
           <>
@@ -385,7 +418,9 @@ export function Account() {
             <h1>Мой профиль</h1>
             {returnPath !== '/' && (
               <button className="quiet" onClick={() => navigate(returnPath)}>
-                Вернуться к событию
+                {returnPath.startsWith('/teams/')
+                  ? 'Вернуться к команде'
+                  : 'Вернуться к событию'}
               </button>
             )}
             <small>
@@ -493,6 +528,7 @@ export function Account() {
                   </p>
                 ))}
             </form>
+            <ContactSettings token={token} />
           </>
         )}
         {error && <p role="alert">{error}</p>}
