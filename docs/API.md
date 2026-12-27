@@ -94,3 +94,34 @@ GET /api/v1/me возвращает can_publish_events. Право выдаёт 
 Веса MatchWeights в app/config.py дают 5 за роль, 2 за каждый общий навык, 3 за цель
 и 1 за достаточное время. При равенстве выше свежие записи, затем сортировка по UUID.
 Отсутствующее значение баллов не даёт. Причины совпадения указаны в reasons.
+
+## P4 · Команды и обращения
+
+Префикс /api/v1, подтверждённая сессия. Списки {items,total}, limit и offset как в P3.
+Ошибки как в P2, 409 при конфликте, после него перечитать данные.
+
+- POST /events/{event_id}/teams (201), PUT /teams/{id} (200) принимают
+  name (1–80), idea (1–500), goal (1–120), captain_role (1–48), roles (массив
+  открытых мест по 1–48, повторы разрешены, по умолчанию []), skills (как в P3),
+  hours (как в P3), description (до 1000), logo_url (HTTPS или null),
+  chat_url (https://t.me/... или null), recruiting (bool, по умолчанию true).
+  Необязательные строки по умолчанию пусты, ссылки и hours null. Вернуть TeamDetail.
+- GET /teams/{id} возвращает TeamDetail. Все поля ввода и поля выдачи P3,
+  event_id, event_title, registration_url, registration_deadline, min_size,
+  is_captain, is_member, recruitment_open, archived, ready, registered,
+  needs_review (флаги), issues (строки), members (массив {id,name,degree,course,
+  role,captain,username}, id аккаунта, captain bool, username без @ или null).
+  Вне состава members пуст, chat_url null. GET /me/teams — список TeamDetail.
+- POST /teams/{id}/leave, /remove и /transfer (у двух последних тело {user_id}),
+  /disband (тело {confirm:true}), /register (личная отметка капитана) дают 204.
+- POST /teams/{id}/requests с {role,comment?,candidate_id?} создаёт отклик
+  либо приглашение при наличии candidate_id (UUID активной анкеты). Комментарий
+  до 300 знаков. Возвращает обращение (201, при существующем ожидающем 200).
+  GET /me/requests — список обращений студента и капитана, фильтр team_id.
+  Поля id, team_id, team_name, event_id, candidate_id, candidate_name,
+  direction (application или invitation), role, comment, status (pending,
+  accepted, rejected, withdrawn, expired), incoming (bool для зрителя).
+  POST /requests/{id}/{accept|reject|withdraw} без тела даёт 204.
+- GET /me/contact возвращает {username,share} (строка без @ или null и bool).
+  PUT /me/contact принимает и возвращает те же поля. По умолчанию share=true.
+  Контакт доступен только действующим участникам общей команды при согласии.
