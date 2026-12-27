@@ -75,14 +75,57 @@ async def seed(conn: AsyncConnection, namespace: UUID = DEMO) -> UUID:
         if key == "bootcamp" and not created:
             return bootcamp
 
+    team = uuid5(namespace, "route")
     await conn.execute(
-        text("""INSERT INTO demo_recruitments
-        (id,event_id,name,idea,roles,skills,goal,hours,cohorts)
+        text("""INSERT INTO teams (id,event_id,name,idea,skills,goal,hours)
         VALUES (:id,:event,'Маршрут','Сравним маршруты и соберём прототип карты пересадок.',
-            ARRAY['Backend','Дизайнер'],ARRAY['Python','SQL','Figma'],'Получить опыт',10,
-            ARRAY['bachelor:1','bachelor:3','master:1'])"""),
-        {"id": uuid5(namespace, "route"), "event": bootcamp},
+            ARRAY['Python','SQL','Figma'],'Получить опыт',10)"""),
+        {"id": team, "event": bootcamp},
     )
+    await conn.execute(
+        text("""INSERT INTO team_positions(team_id,role)
+        VALUES (:id,'Backend'),(:id,'Дизайнер')"""),
+        {"id": team},
+    )
+    for key, name, degree, course, role in [
+        ("captain", "Вера Речная", "bachelor", 1, "Аналитик"),
+        ("member1", "Марк Ветров", "bachelor", 3, "Frontend"),
+        ("member2", "Илья Озёрный", "master", 1, "Исследователь"),
+    ]:
+        uid = uuid5(namespace, key)
+        subject = (
+            "demo:captain"
+            if key == "captain" and namespace == DEMO
+            else "fixture:" + str(uid)
+        )
+        account = await conn.scalar(
+            text("""INSERT INTO accounts
+            (id,subject,demo,email,name,degree,course) VALUES (:id,:subject,true,:email,:name,:degree,:course)
+            ON CONFLICT(subject) DO UPDATE SET
+                name=coalesce(accounts.name,excluded.name),
+                degree=coalesce(accounts.degree,excluded.degree),
+                course=coalesce(accounts.course,excluded.course)
+            RETURNING id"""),
+            {
+                "id": uid,
+                "subject": subject,
+                "email": uid.hex + "@example.invalid",
+                "name": name,
+                "degree": degree,
+                "course": course,
+            },
+        )
+        await conn.execute(
+            text("""INSERT INTO team_memberships(team_id,event_id,account_id,role,captain)
+            VALUES (:team,:event,:uid,:role,:captain)"""),
+            {
+                "team": team,
+                "event": bootcamp,
+                "uid": account,
+                "role": role,
+                "captain": key == "captain",
+            },
+        )
     for key, name, degree, course, role, skills, hours in [
         ("candidate1", "Мира Ветрова", "bachelor", 1, "Backend", ["Python", "SQL"], 10),
         ("candidate2", "Лев Синицын", "master", 2, "Дизайнер", ["Figma"], 6),

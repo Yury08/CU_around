@@ -159,6 +159,13 @@ async def save(
         if old != body.status and body.status not in _allowed[old]:
             fail(409, "status", "Обновите анкету и проверьте её статус.")
         if body.status == "active":
+            if await conn.scalar(
+                text("""SELECT 1 FROM team_memberships m
+                JOIN events e ON e.id=m.event_id WHERE m.event_id=:event AND m.account_id=:uid
+                AND m.active AND e.single_team"""),
+                params,
+            ):
+                fail(409, "member", "Вы уже в команде этого события.")
             if not account["name"] or account["visibility"] == "hidden":
                 fail(
                     409,
@@ -203,9 +210,9 @@ _PEOPLE = """SELECT *, array_prepend(role,additional_roles) AS roles
     FROM visible_participants WHERE event_id=:event AND demo=:demo
     AND (:degree='' OR degree=:degree) AND (:course=0 OR course=:course)"""
 _TEAMS = """SELECT * FROM visible_teams WHERE event_id=:event AND demo=:demo
-    AND EXISTS (SELECT 1 FROM unnest(cohorts) AS c
+    AND ((:degree='' AND :course=0) OR EXISTS (SELECT 1 FROM unnest(cohorts) AS c
         WHERE (:degree='' OR split_part(c,':',1)=:degree)
-        AND (:course=0 OR split_part(c,':',2)=CAST(:course AS text)))"""
+        AND (:course=0 OR split_part(c,':',2)=CAST(:course AS text))))"""
 
 
 async def find[T: BaseModel](
