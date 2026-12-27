@@ -220,6 +220,11 @@ async def lock_event(conn: AsyncConnection, event_id: UUID, demo: bool) -> str:
 
 async def close_search(conn: AsyncConnection, event_id: UUID) -> None:
     await conn.execute(
+        text("""UPDATE team_requests SET status='expired'
+        WHERE status='pending' AND team_id IN (SELECT id FROM teams WHERE event_id=:id)"""),
+        {"id": event_id},
+    )
+    await conn.execute(
         text("""UPDATE event_search_profiles SET status='closed',updated_at=now()
         WHERE event_id=:id AND status<>'closed'"""),
         {"id": event_id},
@@ -239,6 +244,47 @@ async def edit(req: Request, me: Admin, event_id: UUID, body: EventInput) -> Eve
             {"id": event_id},
         ):
             await close_search(conn, event_id)
+        if await conn.scalar(
+            text("""SELECT 1 FROM teams t WHERE t.event_id=:id AND NOT t.archived
+            AND (:individual OR (SELECT count(*) FROM team_memberships WHERE team_id=t.id AND active)
+                +(SELECT count(*) FROM team_positions WHERE team_id=t.id)>:capacity
+                OR (NOT :mixed AND (SELECT count(DISTINCT (a.degree,a.course))
+                    FROM team_memberships m JOIN accounts a ON m.account_id=a.id
+                    WHERE m.team_id=t.id AND m.active)>1))
+            UNION ALL SELECT 1 FROM team_memberships WHERE event_id=:id AND active
+                AND :single GROUP BY account_id HAVING count(*)>1"""),
+            {
+                "id": event_id,
+                "individual": body.participation == "individual",
+                "capacity": body.max_size,
+                "mixed": body.mixed_courses,
+                "single": body.single_team,
+            },
+        ):
+            fail(
+                409,
+                "teams",
+                "Новые правила несовместимы с составом или открытыми позициями.",
+            )
+        await conn.execute(
+            text("""UPDATE team_memberships SET exclusive=:single
+            WHERE event_id=:id AND exclusive<>:single"""),
+            {"id": event_id, "single": body.single_team},
+        )
+        if body.single_team:
+            await conn.execute(
+                text("""UPDATE team_requests r SET status='expired'
+                FROM teams t JOIN team_memberships m ON t.event_id=m.event_id
+                WHERE t.event_id=:id AND t.id=r.team_id AND m.account_id=r.candidate_id
+                AND m.active AND r.status='pending'"""),
+                {"id": event_id},
+            )
+            await conn.execute(
+                text("""UPDATE event_search_profiles p SET status='closed',updated_at=now()
+                FROM team_memberships m WHERE p.event_id=:id AND m.event_id=p.event_id
+                AND m.account_id=p.account_id AND m.active AND p.status='active'"""),
+                {"id": event_id},
+            )
         changes = ", ".join(k + "=:" + k for k in _columns)
         await conn.execute(
             text(f"""UPDATE events SET {changes},

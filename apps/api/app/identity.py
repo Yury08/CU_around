@@ -213,7 +213,10 @@ async def logout(req: Request, me: Me) -> None:
 
 @router.delete("/me", status_code=204)
 async def delete(req: Request, me: Me) -> None:
+    from app.team_store import before_delete
+
     async with req.app.state.db.begin() as conn:
+        await before_delete(conn, me.id)
         await conn.execute(text("DELETE FROM accounts WHERE id=:id"), {"id": me.id})
 
 
@@ -301,6 +304,24 @@ async def edit(req: Request, me: Student, body: Profile) -> None:
             visibility=:visibility, bio=:bio WHERE id=:id"""),
             {**body.model_dump(), "id": me.id},
         )
+        await conn.execute(
+            text("""SELECT id FROM events WHERE id IN (
+            SELECT event_id FROM team_memberships WHERE account_id=:id AND active)
+            ORDER BY id FOR UPDATE"""),
+            {"id": me.id},
+        )
+        # A profile change must not bypass a same-cohort event's admission rule.
+        if await conn.scalar(
+            text("""SELECT 1 FROM team_memberships m
+            JOIN events e ON e.id=m.event_id JOIN team_memberships peer
+            ON peer.team_id=m.team_id JOIN accounts a ON a.id=peer.account_id
+            WHERE m.account_id=:id AND m.active AND peer.active AND NOT e.mixed_courses
+            AND e.archived_at IS NULL AND e.status='published'
+            AND (e.ends_at IS NULL OR e.ends_at>statement_timestamp())
+            AND (a.degree<>:degree OR a.course<>:course)"""),
+            {"id": me.id, "degree": body.degree, "course": body.course},
+        ):
+            fail(409, "course", "В вашей команде требуется единый курс.")
         if body.visibility == "hidden":
             await conn.execute(
                 text("""UPDATE event_search_profiles SET status='paused',updated_at=now()

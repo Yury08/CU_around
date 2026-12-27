@@ -16,6 +16,8 @@ from app.config import load_settings
 from app.discovery import router as discovery_router
 from app.events import router as events_router
 from app.identity import router
+from app.team_requests import router as team_requests_router
+from app.teams import router as teams_router
 
 HEALTH_TIMEOUT_SECONDS = 3
 
@@ -53,6 +55,8 @@ app = FastAPI(title="CU-Around", version="0.1.0", lifespan=lifespan)
 app.include_router(router)
 app.include_router(events_router)
 app.include_router(discovery_router)
+app.include_router(teams_router)
+app.include_router(team_requests_router)
 
 
 async def ready(db: AsyncEngine, cache: Redis) -> bool:
