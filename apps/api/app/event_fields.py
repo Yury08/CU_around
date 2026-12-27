@@ -8,7 +8,7 @@ from pydantic import AfterValidator, Field, HttpUrl, TypeAdapter
 
 _http = TypeAdapter(HttpUrl)
 _contact = re.compile(
-    r"@|(?:https?://|www\.|\bt\.me/|\btelegram\.me/)|(?:\+?\d[ ().-]*){10}",
+    r"@|(?:https?://|www\.|\b(?:t\.me|telegram\.me|telegram\.dog|wa\.me|whatsapp\.com)\b)|(?:\+?\d[ ().-]*){10}",
     re.IGNORECASE,
 )
 

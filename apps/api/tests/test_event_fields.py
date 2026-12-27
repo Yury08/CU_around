@@ -19,3 +19,9 @@ from app.discovery import SearchProfile
 def test_contact_links(value: str) -> None:
     with pytest.raises(ValidationError):
         SearchProfile(status="draft", portfolio=value)
+
+
+@pytest.mark.parametrize("contact", ["example.t.me", "wa.me/test", "telegram.dog/test"])
+def test_contacts_in_text(contact: str) -> None:
+    with pytest.raises(ValidationError):
+        SearchProfile(status="draft", description=contact)
