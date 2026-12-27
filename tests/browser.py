@@ -1,6 +1,8 @@
 """Exercise the actual web proxy, then simulate a temporary outage."""
 
+import os
 import subprocess
+import sys
 
 from playwright.sync_api import Page, expect, sync_playwright
 
@@ -46,6 +48,10 @@ def main() -> None:
             page.get_by_role("button", name="Выйти").click()
             expect(heading).to_have_text("Вход в CU-Around")
             page.close()
+        if os.getenv("GITHUB_ACTIONS") == "true" or "--discovery" in sys.argv:
+            from discovery_browser import check_discovery
+
+            check_discovery(browser, address)
         browser.close()
 
 

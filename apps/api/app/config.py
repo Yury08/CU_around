@@ -97,3 +97,11 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
         limit("CODE_COOLDOWN", 60, 600),
         token,
     )
+
+
+@dataclass(frozen=True)
+class MatchWeights:
+    role: int = 5
+    skill: int = 2
+    goal: int = 3
+    hours: int = 1
